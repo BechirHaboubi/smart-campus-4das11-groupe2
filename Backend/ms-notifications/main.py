@@ -67,3 +67,10 @@ async def info():
             "technology": "FastAPI"
         }
     }
+@app.get("/api/notifications/ping")
+async def notifications_ping():
+    return {
+        "service": "ms-notifications",
+        "status": "UP",
+        "message": "Request routed successfully"
+    }
