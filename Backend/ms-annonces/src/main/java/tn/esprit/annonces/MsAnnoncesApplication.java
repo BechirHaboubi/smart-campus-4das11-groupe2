@@ -1,0 +1,13 @@
+package tn.esprit.annonces;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class MsAnnoncesApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(MsAnnoncesApplication.class, args);
+	}
+
+}
