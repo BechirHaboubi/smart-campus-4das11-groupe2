@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 @Entity
 public class Annonce {
 
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

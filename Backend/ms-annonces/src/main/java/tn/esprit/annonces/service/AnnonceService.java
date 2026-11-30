@@ -28,6 +28,7 @@ public class AnnonceService {
 
     // ----- CREATE --------------------------------------------------------
     public Annonce create(Annonce annonce) {
+        annonce.setId(null);
         return repository.save(annonce);
     }
 

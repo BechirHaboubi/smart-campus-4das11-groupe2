@@ -24,6 +24,8 @@ public class SecurityConfig {
         http
             // désactive la protection CSRF (inutile pour les API JSON)
             .csrf(csrf -> csrf.disable())
+            // autorise les frames de même origine (nécessaire pour la console H2)
+            .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
             // règle d'autorisation
             .authorizeHttpRequests(auth -> auth
                 // autorise toutes les requêtes sans authentification
