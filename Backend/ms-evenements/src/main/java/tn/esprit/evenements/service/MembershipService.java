@@ -1,5 +1,6 @@
 package tn.esprit.evenements.service;
 
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.springframework.stereotype.Service;
 import tn.esprit.evenements.entity.Club;
 import tn.esprit.evenements.entity.Membership;
@@ -23,6 +24,7 @@ public class MembershipService {
     }
 
     // ----- READ ----------------------------------------------------------
+    @CircuitBreaker(name = "eventCB", fallbackMethod = "fallbackGetAllMemberships")
     public List<Membership> getAll() {
         return repository.findAll();
     }
@@ -67,5 +69,10 @@ public class MembershipService {
     // ----- DELETE --------------------------------------------------------
     public void delete(Long id) {
         repository.deleteById(id);
+    }
+
+    // ----- FALLBACK ------------------------------------------------------
+    public List<Membership> fallbackGetAllMemberships(Throwable t) {
+        return List.of();
     }
 }
