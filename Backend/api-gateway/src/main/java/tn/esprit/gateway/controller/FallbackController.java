@@ -28,4 +28,19 @@ public class FallbackController {
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(response);
     }
+
+    @RequestMapping("/fallback/objets-perdus")
+    public ResponseEntity<Map<String, Object>> objetsPerdusFallback() {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("timestamp", LocalDateTime.now());
+        response.put("status", HttpStatus.SERVICE_UNAVAILABLE.value());
+        response.put("error", "Service Unavailable");
+        response.put("service", "ms-objets-perdus");
+        response.put("message", "Le service Objets perdus est temporairement indisponible");
+        response.put("degraded", true);
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(response);
+    }
 }
