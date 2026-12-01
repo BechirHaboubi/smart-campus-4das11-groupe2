@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/annonces")
+@RequestMapping("/api/contents")
 public class ContentTestController {
 
     private final AnnonceService annonceService;
