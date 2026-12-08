@@ -1,8 +1,10 @@
 package tn.esprit.annonces.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.annonces.dto.AnnonceResponse;
 import tn.esprit.annonces.entity.Annonce;
 import tn.esprit.annonces.service.AnnonceService;
 
@@ -14,6 +16,9 @@ import java.util.Map;
 public class ContentTestController {
 
     private final AnnonceService annonceService;
+
+    @Value("${server.port}")
+    private String serverPort;
 
     @Autowired
     public ContentTestController(AnnonceService annonceService) {
@@ -30,6 +35,14 @@ public class ContentTestController {
     @GetMapping("/{id}")
     public ResponseEntity<Annonce> getById(@PathVariable Long id) {
         return annonceService.getById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    // GET ENRICHED BY ID
+    @GetMapping("/{id}/details")
+    public ResponseEntity<AnnonceResponse> getDetailsById(@PathVariable Long id) {
+        return annonceService.getByIdEnriched(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -61,6 +74,7 @@ public class ContentTestController {
         return Map.of(
                 "service", "ms-annonces",
                 "status", "UP",
+                "instancePort", serverPort,
                 "message", "Request routed successfully"
         );
     }

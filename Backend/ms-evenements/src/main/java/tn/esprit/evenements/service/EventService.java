@@ -1,9 +1,21 @@
 package tn.esprit.evenements.service;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import tn.esprit.evenements.client.ReservationsClient;
+import tn.esprit.evenements.dto.EventResponse;
+import tn.esprit.evenements.dto.ResourceDto;
 import tn.esprit.evenements.entity.Club;
 import tn.esprit.evenements.entity.Event;
+import tn.esprit.evenements.exception.RemoteResourceNotFoundException;
+import tn.esprit.evenements.exception.RemoteResponseException;
+import tn.esprit.evenements.exception.RemoteServiceUnavailableException;
+import tn.esprit.evenements.exception.ResourceNotAvailableException;
 import tn.esprit.evenements.repository.ClubRepository;
 import tn.esprit.evenements.repository.EventRepository;
 
@@ -13,12 +25,18 @@ import java.util.Optional;
 @Service
 public class EventService {
 
+    private static final Logger log = LoggerFactory.getLogger(EventService.class);
+
     private final EventRepository repository;
     private final ClubRepository clubRepository;
+    private final ReservationsClient reservationsClient;
 
-    public EventService(EventRepository repository, ClubRepository clubRepository) {
+    public EventService(EventRepository repository,
+                        ClubRepository clubRepository,
+                        ReservationsClient reservationsClient) {
         this.repository = repository;
         this.clubRepository = clubRepository;
+        this.reservationsClient = reservationsClient;
     }
 
     // ----- READ (list) ----------------------------------------------------
@@ -31,12 +49,30 @@ public class EventService {
         return repository.findById(id);
     }
 
+    public Optional<EventResponse> getByIdEnriched(Long id) {
+        return repository.findById(id).map(event -> {
+            ResourceDto resource = null;
+            if (event.getResourceId() != null) {
+                try {
+                    resource = fetchResource(event.getResourceId());
+                } catch (RuntimeException ex) {
+                    log.warn("Enrichissement ressource {} impossible pour l'événement {}: {}",
+                            event.getResourceId(), id, ex.getMessage());
+                }
+            }
+            return EventResponse.from(event, resource);
+        });
+    }
+
     public List<Event> getByClubId(Long clubId) {
         return repository.findByClub_Id(clubId);
     }
 
     // ----- CREATE --------------------------------------------------------
     public Event create(Event event, Long clubId) {
+        if (event.getResourceId() != null) {
+            validateResourceAvailable(event.getResourceId());
+        }
         if (clubId != null) {
             Club club = clubRepository.findById(clubId).orElse(null);
             event.setClub(club);
@@ -47,6 +83,9 @@ public class EventService {
     // ----- UPDATE --------------------------------------------------------
     public Optional<Event> update(Long id, Event updated, Long clubId) {
         return repository.findById(id).map(existing -> {
+            if (updated.getResourceId() != null) {
+                validateResourceAvailable(updated.getResourceId());
+            }
             existing.setOrganizerType(updated.getOrganizerType());
             existing.setOrganizerId(updated.getOrganizerId());
             existing.setTitle(updated.getTitle());
@@ -55,6 +94,7 @@ public class EventService {
             existing.setCapacity(updated.getCapacity());
             existing.setRoomId(updated.getRoomId());
             existing.setReservationId(updated.getReservationId());
+            existing.setResourceId(updated.getResourceId());
             existing.setStatus(updated.getStatus());
             if (clubId != null) {
                 Club club = clubRepository.findById(clubId).orElse(null);
@@ -64,6 +104,47 @@ public class EventService {
             }
             return repository.save(existing);
         });
+    }
+
+    private void validateResourceAvailable(Long resourceId) {
+        ResourceDto resource = fetchResource(resourceId);
+        if (!resource.active()) {
+            throw new ResourceNotAvailableException(
+                    "La ressource " + resourceId + " n'est pas disponible");
+        }
+    }
+
+    private ResourceDto fetchResource(Long resourceId) {
+        try {
+            ResourceDto resource = reservationsClient.getResourceById(resourceId);
+            if (resource == null || resource.id() == null) {
+                throw new RemoteResponseException(
+                        "Réponse invalide ou incomplète reçue de ms-reservations");
+            }
+            return resource;
+        } catch (RemoteResourceNotFoundException | RemoteServiceUnavailableException | RemoteResponseException e) {
+            throw e;
+        } catch (RetryableException e) {
+            throw new RemoteServiceUnavailableException(
+                    "Service ms-reservations inaccessible", e);
+        } catch (DecodeException e) {
+            throw new RemoteResponseException(
+                    "Réponse de ms-reservations impossible à décoder", e);
+        } catch (FeignException.ServiceUnavailable e) {
+            throw new RemoteServiceUnavailableException(
+                    "Aucune instance ms-reservations disponible", e);
+        } catch (FeignException e) {
+            if (e.status() == 404) {
+                throw new RemoteResourceNotFoundException(
+                        "Ressource " + resourceId + " introuvable dans ms-reservations");
+            }
+            if (e.status() == -1 || e.status() >= 500) {
+                throw new RemoteServiceUnavailableException(
+                        "Service ms-reservations indisponible (HTTP " + e.status() + ")", e);
+            }
+            throw new RemoteResponseException(
+                    "Erreur lors de la lecture de la réponse de ms-reservations (HTTP " + e.status() + ")", e);
+        }
     }
 
     // ----- DELETE --------------------------------------------------------

@@ -31,6 +31,7 @@ public class Event {
     private Integer capacity;
     private Long roomId;
     private Long reservationId;
+    private Long resourceId;
 
     @Enumerated(EnumType.STRING)
     private EventStatus status;
@@ -71,6 +72,9 @@ public class Event {
 
     public Long getReservationId() { return reservationId; }
     public void setReservationId(Long reservationId) { this.reservationId = reservationId; }
+
+    public Long getResourceId() { return resourceId; }
+    public void setResourceId(Long resourceId) { this.resourceId = resourceId; }
 
     public EventStatus getStatus() { return status; }
     public void setStatus(EventStatus status) { this.status = status; }

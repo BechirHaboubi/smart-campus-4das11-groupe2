@@ -15,12 +15,19 @@ public class Annonce {
 
     private String title;
     private String description;
+    private Long eventId;
 
     public Annonce() {}
 
     public Annonce(String title, String description) {
         this.title = title;
         this.description = description;
+    }
+
+    public Annonce(String title, String description, Long eventId) {
+        this.title = title;
+        this.description = description;
+        this.eventId = eventId;
     }
 
     public Long getId() {
@@ -45,5 +52,13 @@ public class Annonce {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public Long getEventId() {
+        return eventId;
+    }
+
+    public void setEventId(Long eventId) {
+        this.eventId = eventId;
     }
 }
