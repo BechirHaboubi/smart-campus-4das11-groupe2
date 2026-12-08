@@ -19,7 +19,7 @@ public class ItemController {
     private final ItemService service;
 
     @Value("${server.port}")
-    private String port;
+    private String serverPort;
 
     public ItemController(ItemService service) {
         this.service = service;
@@ -27,7 +27,12 @@ public class ItemController {
 
     @GetMapping("/ping")
     public Map<String, String> ping() {
-        return Map.of("service", "ms-objets-perdus", "status", "UP", "port", port);
+        return Map.of(
+                "service", "ms-objets-perdus",
+                "status", "UP",
+                "instancePort", serverPort,
+                "message", "Request routed successfully"
+        );
     }
 
     @PostMapping

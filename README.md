@@ -47,14 +47,14 @@ Tous les microservices (Spring Boot via `spring-cloud-starter-netflix-eureka-cli
 
 La passerelle `api-gateway` (`http://localhost:8090`) expose des routes dynamiques basées sur la découverte Eureka (`lb://<service-id>`), chacune protégée par un **Circuit Breaker Resilience4j** (fenêtre `COUNT_BASED` de 4 appels, seuil d'échec à 50 %, attente de 10 s en état `OPEN`, `TimeLimiter` à 5 s) et associée à un contrôleur de repli (`FallbackController`) renvoyant une réponse JSON `503 Service Unavailable`.
 
-| Route ID | Préfixes de chemin | Cible Load-Balanced | Circuit Breaker             | Fallback URI |
-|---|---|---|-----------------------------|--|
+| Route ID | Préfixes de chemin | Cible Load-Balanced | Circuit Breaker | Fallback URI |
+|---|---|---|---|---|
 | `ms-reservations` | `/api/resources/**`, `/api/reservations/**` | `lb://ms-reservations` | `reservationsCircuitBreaker` | `forward:/fallback/reservations` |
-| `ms-evenements` | `/api/clubs/**`, `/api/memberships/**`, `/api/events/**`, `/api/registrations/**` | `lb://ms-evenements` | `eventsCircuitBreaker`      | `forward:/fallback/events` |
-| `ms-annonces` | `/api/contents/**` | `lb://ms-annonces` | `contentsCircuitBreaker`    | `forward:/fallback/contents` |
-| `ms-objets-perdus` | `/api/items/**`, `/api/claims/**` | `lb://ms-objets-perdus` | `itemsCircuitBreaker`       | `forward:/fallback/items` |
+| `ms-evenements` | `/api/clubs/**`, `/api/memberships/**`, `/api/events/**`, `/api/registrations/**` | `lb://ms-evenements` | `eventsCircuitBreaker` | `forward:/fallback/events` |
+| `ms-annonces` | `/api/contents/**` | `lb://ms-annonces` | `contentsCircuitBreaker` | `forward:/fallback/contents` |
+| `ms-objets-perdus` | `/api/items/**`, `/api/claims/**` | `lb://ms-objets-perdus` | `itemsCircuitBreaker` | `forward:/fallback/items` |
 | `ms-notifications` | `/api/notifications/**` | `lb://ms-notifications` | `notificationsCircuitBreaker` | `forward:/fallback/notifications` |
-| `objets-perdus-docs` | `/objets-perdus/v3/api-docs/**` | `lb://ms-objets-perdus` | `objetsPerdusCircuitBreaker` | `forward:/fallback/objets-perdus` |
+| `objets-perdus-docs` | `/objets-perdus/v3/api-docs/**` | `lb://ms-objets-perdus` | — *(StripPrefix=1)* | — |
 
 #### Vérification des endpoints de fallback directs (`503 Service Unavailable`)
 
