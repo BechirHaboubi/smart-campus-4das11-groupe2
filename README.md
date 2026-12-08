@@ -52,7 +52,7 @@ La passerelle `api-gateway` (`http://localhost:8090`) expose des routes dynamiqu
 | `ms-reservations` | `/api/resources/**`, `/api/reservations/**` | `lb://ms-reservations` | `reservationsCircuitBreaker` | `forward:/fallback/reservations` |
 | `ms-evenements` | `/api/clubs/**`, `/api/memberships/**`, `/api/events/**`, `/api/registrations/**` | `lb://ms-evenements` | `eventsCircuitBreaker` | `forward:/fallback/events` |
 | `ms-annonces` | `/api/contents/**` | `lb://ms-annonces` | `contentsCircuitBreaker` | `forward:/fallback/contents` |
-| `ms-objets-perdus` | `/api/items/**`, `/api/claims/**` | `lb://ms-objets-perdus` | `itemsCircuitBreaker` | `forward:/fallback/items` |
+| `ms-objets-perdus` | `/api/items/**`, `/api/claims/**`,`/api/matches/**`  | `lb://ms-objets-perdus` | `itemsCircuitBreaker` | `forward:/fallback/items` |
 | `ms-notifications` | `/api/notifications/**` | `lb://ms-notifications` | `notificationsCircuitBreaker` | `forward:/fallback/notifications` |
 | `objets-perdus-docs` | `/objets-perdus/v3/api-docs/**` | `lb://ms-objets-perdus` | — *(StripPrefix=1)* | — |
 
@@ -118,11 +118,12 @@ Chaque microservice peut être exécuté sur deux ports simultanés (`808x` et `
 Backend/
   eureka-server/    registre de services Netflix Eureka (port 8761)
   api-gateway/      passerelle Spring Cloud Gateway + Resilience4j (port 8090)
-  ms-reservations/  microservice Réservations - Spring Boot / PostgreSQL (port 8081)
-  ms-evenements/    microservice Événements & Clubs - Spring Boot / MySQL (port 8082)
-  ms-annonces/      microservice Annonces - Spring Boot / H2 fichier (port 8083)
-  ms-objets-perdus/ microservice Objets perdus - Spring Boot / MongoDB (port 8084)
-  ms-notifications/ microservice Notifications - Python FastAPI (port 8085)
+  microservices/
+     ms-reservations/  microservice Réservations - Spring Boot / PostgreSQL (port 8081)
+     ms-evenements/    microservice Événements & Clubs - Spring Boot / MySQL (port 8082)
+     ms-annonces/      microservice Annonces - Spring Boot / H2 fichier (port 8083)
+     ms-objets-perdus/ microservice Objets perdus - Spring Boot / MongoDB (port 8084)
+     ms-notifications/ microservice Notifications - Python FastAPI (port 8085)
 Frontend/           application cliente
 data/               fichiers locaux de base H2 (ms-annonces)
 Documentation/
