@@ -80,7 +80,7 @@ Chaque microservice peut être exécuté sur deux ports simultanés (`808x` et `
 
 ![Load balancing global - Objets perdus et Notifications](Documentation/2.load-balancing-global-microservices.png)
 
-4. Serveur de configuration centralisée (Spring Cloud Config)
+### 4. Serveur de configuration centralisée (Spring Cloud Config)
 
 Un config-server (port 8888) centralise les propriétés partagées de tous les microservices
 (datasource, Eureka, etc.). Chaque microservice charge sa configuration au démarrage via
@@ -96,29 +96,29 @@ Vérification des configurations servies :
 ## Lancement (développement)
 
 1. **Démarrer les bases de données locales** : PostgreSQL (`5432`, base `reservations_db`), MySQL (`3306`, base `evenements_db`) et MongoDB (`27017`, base `objets_perdus_db`). H2 en mode fichier (`./data/annonces`, `AUTO_SERVER=TRUE`) est embarquée dans `ms-annonces`.
-2. Démarrer le serveur de configuration (`config-server` sur `8888`) :
+2.**Démarrer le serveur de configuration**(`config-server` sur `8888`) :
  ```bash
    cd Backend/config-server && ./mvnw spring-boot:run
  ```
-4. **Démarrer le serveur de découverte** (`eureka-server` sur `8761`) :
+3. **Démarrer le serveur de découverte** (`eureka-server` sur `8761`) :
    ```bash
    cd Backend/eureka-server && ./mvnw spring-boot:run
    ```
-5. **Démarrer les microservices Spring Boot** (`ms-reservations`, `ms-evenements`, `ms-annonces`, `ms-objets-perdus`) :
+4. **Démarrer les microservices Spring Boot** (`ms-reservations`, `ms-evenements`, `ms-annonces`, `ms-objets-perdus`) :
    ```bash
    cd Backend/microservices/<microservice> && ./mvnw spring-boot:run
    ```
    *(Pour tester le load balancing avec une seconde instance : `./mvnw spring-boot:run -Dspring-boot.run.arguments="--server.port=818x"`)*
-6. **Démarrer le microservice FastAPI** (`ms-notifications` sur `8085`) :
+5. **Démarrer le microservice FastAPI** (`ms-notifications` sur `8085`) :
    ```bash
    cd Backend/ms-notifications && uvicorn main:app --host 0.0.0.0 --port 8085
    ```
    *(Pour une seconde instance, définir `SERVER_PORT=8185` avant le lancement)*
-7. **Démarrer l'API Gateway** (`api-gateway` sur `8090`) :
+6. **Démarrer l'API Gateway** (`api-gateway` sur `8090`) :
    ```bash
    cd Backend/api-gateway && ./mvnw spring-boot:run
    ```
-8. **Vérifier** :
+7. **Vérifier** :
    - Tableau de bord Eureka : http://localhost:8761
    - Santé & Circuit Breakers Gateway : http://localhost:8090/actuator/health et http://localhost:8090/actuator/circuitbreakers
    - Santé des services : `http://localhost:<port>/actuator/health` (Spring Boot) ou `http://localhost:8085/health` (FastAPI)
