@@ -80,28 +80,45 @@ Chaque microservice peut être exécuté sur deux ports simultanés (`808x` et `
 
 ![Load balancing global - Objets perdus et Notifications](Documentation/2.load-balancing-global-microservices.png)
 
+4. Serveur de configuration centralisée (Spring Cloud Config)
+
+Un config-server (port 8888) centralise les propriétés partagées de tous les microservices
+(datasource, Eureka, etc.). Chaque microservice charge sa configuration au démarrage via
+`spring.config.import=optional:configserver:http://localhost:8888`.
+
+Vérification des configurations servies :
+- http://localhost:8888/ms-annonces/default
+- http://localhost:8888/ms-reservations/default
+- http://localhost:8888/ms-evenements/default
+- http://localhost:8888/ms-objets-perdus/default
+- http://localhost:8888/ms-notifications/default
+
 ## Lancement (développement)
 
 1. **Démarrer les bases de données locales** : PostgreSQL (`5432`, base `reservations_db`), MySQL (`3306`, base `evenements_db`) et MongoDB (`27017`, base `objets_perdus_db`). H2 en mode fichier (`./data/annonces`, `AUTO_SERVER=TRUE`) est embarquée dans `ms-annonces`.
-2. **Démarrer le serveur de découverte** (`eureka-server` sur `8761`) :
+2. Démarrer le serveur de configuration (`config-server` sur `8888`) :
+ ```bash
+   cd Backend/config-server && ./mvnw spring-boot:run
+ ```
+4. **Démarrer le serveur de découverte** (`eureka-server` sur `8761`) :
    ```bash
    cd Backend/eureka-server && ./mvnw spring-boot:run
    ```
-3. **Démarrer les microservices Spring Boot** (`ms-reservations`, `ms-evenements`, `ms-annonces`, `ms-objets-perdus`) :
+5. **Démarrer les microservices Spring Boot** (`ms-reservations`, `ms-evenements`, `ms-annonces`, `ms-objets-perdus`) :
    ```bash
-   cd Backend/<microservice> && ./mvnw spring-boot:run
+   cd Backend/microservices/<microservice> && ./mvnw spring-boot:run
    ```
    *(Pour tester le load balancing avec une seconde instance : `./mvnw spring-boot:run -Dspring-boot.run.arguments="--server.port=818x"`)*
-4. **Démarrer le microservice FastAPI** (`ms-notifications` sur `8085`) :
+6. **Démarrer le microservice FastAPI** (`ms-notifications` sur `8085`) :
    ```bash
    cd Backend/ms-notifications && uvicorn main:app --host 0.0.0.0 --port 8085
    ```
    *(Pour une seconde instance, définir `SERVER_PORT=8185` avant le lancement)*
-5. **Démarrer l'API Gateway** (`api-gateway` sur `8090`) :
+7. **Démarrer l'API Gateway** (`api-gateway` sur `8090`) :
    ```bash
    cd Backend/api-gateway && ./mvnw spring-boot:run
    ```
-6. **Vérifier** :
+8. **Vérifier** :
    - Tableau de bord Eureka : http://localhost:8761
    - Santé & Circuit Breakers Gateway : http://localhost:8090/actuator/health et http://localhost:8090/actuator/circuitbreakers
    - Santé des services : `http://localhost:<port>/actuator/health` (Spring Boot) ou `http://localhost:8085/health` (FastAPI)
@@ -118,6 +135,7 @@ Chaque microservice peut être exécuté sur deux ports simultanés (`808x` et `
 Backend/
   eureka-server/    registre de services Netflix Eureka (port 8761)
   api-gateway/      passerelle Spring Cloud Gateway + Resilience4j (port 8090)
+  config-server/    serveur de configuration Spring Cloud Config (port 8888)
   microservices/
      ms-reservations/  microservice Réservations - Spring Boot / PostgreSQL (port 8081)
      ms-evenements/    microservice Événements & Clubs - Spring Boot / MySQL (port 8082)
