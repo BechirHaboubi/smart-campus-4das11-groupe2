@@ -1,12 +1,30 @@
 import os
+import requests
 from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 from py_eureka_client.eureka_client import EurekaClient
 
+# ---------------------------------------------------------------------------
+# 1. Load config from Config Server FIRST
+# ---------------------------------------------------------------------------
+
+def load_config():
+    try:
+        response = requests.get("http://localhost:8888/ms-notifications/default")
+        response.raise_for_status()
+        data = response.json()
+        config = {}
+        for source in data.get("propertySources", []):
+            config.update(source.get("source", {}))
+        return config
+    except Exception as e:
+        print(f"Could not load config from server: {e}. Using defaults.")
+        return {}
+
+config = load_config()
 
 # ---------------------------------------------------------------------------
-# Configuration
+# 2. Configuration (uses config server values with env var fallback)
 # ---------------------------------------------------------------------------
 
 APP_NAME = "MS-NOTIFICATIONS"
@@ -14,28 +32,13 @@ APP_VERSION = "1.0.0"
 APP_DESCRIPTION = "Notifications microservice for Smart Campus"
 APP_TEAM = "4DAS11-Groupe2"
 
-# Chaque processus lit son port depuis la variable d'environnement.
-# Valeur par défaut : 8085.
-SERVER_PORT = int(os.getenv("SERVER_PORT", "8085"))
-
-# Identifiant unique dans Eureka :
-# ms-notifications:8085 ou ms-notifications:8185.
-INSTANCE_ID = os.getenv(
-    "EUREKA_INSTANCE_INSTANCE_ID",
-    f"ms-notifications:{SERVER_PORT}",
-)
-
-# Adresse utilisée pour les URLs publiées dans Eureka.
-APP_HOST = os.getenv("APP_HOST", "localhost")
-
-EUREKA_SERVER = os.getenv(
-    "EUREKA_SERVER",
-    "http://localhost:8761/eureka/",
-)
-
+SERVER_PORT = int(config.get("app.port", os.getenv("SERVER_PORT", "8085")))
+APP_HOST = config.get("app.host", os.getenv("APP_HOST", "localhost"))
+EUREKA_SERVER = config.get("eureka.server", os.getenv("EUREKA_SERVER", "http://localhost:8761/eureka/"))
+INSTANCE_ID = f"ms-notifications:{SERVER_PORT}"
 
 # ---------------------------------------------------------------------------
-# Client Eureka
+# 3. Eureka client (now uses values from config server)
 # ---------------------------------------------------------------------------
 
 eureka_client = EurekaClient(
@@ -50,6 +53,7 @@ eureka_client = EurekaClient(
     renewal_interval_in_secs=30,
     duration_in_secs=90,
 )
+
 
 
 # ---------------------------------------------------------------------------
