@@ -14,6 +14,7 @@ import tn.esprit.annonces.entity.Annonce;
 import tn.esprit.annonces.exception.RemoteEventNotFoundException;
 import tn.esprit.annonces.exception.RemoteResponseException;
 import tn.esprit.annonces.exception.RemoteServiceUnavailableException;
+import tn.esprit.annonces.producer.AnnonceProducer;
 import tn.esprit.annonces.repository.AnnonceRepository;
 import java.util.List;
 import java.util.Optional;
@@ -25,10 +26,14 @@ public class AnnonceService {
 
     private final AnnonceRepository repository;
     private final EventsClient eventsClient;
+    private final AnnonceProducer annonceProducer;
 
-    public AnnonceService(AnnonceRepository repository, EventsClient eventsClient) {
+    public AnnonceService(AnnonceRepository repository,
+                          EventsClient eventsClient,
+                          AnnonceProducer annonceProducer) {
         this.repository = repository;
         this.eventsClient = eventsClient;
+        this.annonceProducer = annonceProducer;
     }
 
     // ----- READ (list) ----------------------------------------------------
@@ -62,7 +67,11 @@ public class AnnonceService {
             fetchEvent(annonce.getEventId());
         }
         annonce.setId(null);
-        return repository.save(annonce);
+        Annonce saved = repository.save(annonce);
+        annonceProducer.envoyerNotification(
+                "Nouvelle annonce #" + saved.getId() + " créée"
+        );
+        return saved;
     }
 
     // ----- UPDATE --------------------------------------------------------
