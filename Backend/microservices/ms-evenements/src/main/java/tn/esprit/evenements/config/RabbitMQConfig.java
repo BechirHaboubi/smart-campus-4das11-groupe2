@@ -16,10 +16,16 @@ import org.springframework.context.annotation.Configuration;
 public class RabbitMQConfig {
 
     public static final String ANNONCE_QUEUE = "annonceQueue";
+    public static final String EVENEMENT_QUEUE = "evenementQueue";
 
     @Bean
     public Queue annonceQueue() {
         return new Queue(ANNONCE_QUEUE, true);
+    }
+
+    @Bean
+    public Queue evenementQueue() {
+        return new Queue(EVENEMENT_QUEUE, true);
     }
 
     @Bean

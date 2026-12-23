@@ -58,6 +58,39 @@ services:
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8080/realms/SmartCampusRealm
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
 
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-evenements
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_DATABASE=evenements_db
+      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+
+  ms-evenements:
+    build: ./microservices/ms-evenements
+    image: smartcampus/ms-evenements:1.0
+    container_name: ms-evenements
+    ports:
+      - "8082:8082"
+    depends_on:
+      - eureka-server
+      - config-server
+      - mysql
+      - rabbitmq
+      - keycloak
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/evenements_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8080/realms/SmartCampusRealm
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+
   api-gateway:
     build: ./api-gateway
     image: smartcampus/api-gateway:1.0

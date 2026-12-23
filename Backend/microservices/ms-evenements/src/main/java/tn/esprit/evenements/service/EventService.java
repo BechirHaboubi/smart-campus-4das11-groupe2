@@ -16,6 +16,7 @@ import tn.esprit.evenements.exception.RemoteResourceNotFoundException;
 import tn.esprit.evenements.exception.RemoteResponseException;
 import tn.esprit.evenements.exception.RemoteServiceUnavailableException;
 import tn.esprit.evenements.exception.ResourceNotAvailableException;
+import tn.esprit.evenements.producer.EventProducer;
 import tn.esprit.evenements.repository.ClubRepository;
 import tn.esprit.evenements.repository.EventRepository;
 
@@ -30,13 +31,16 @@ public class EventService {
     private final EventRepository repository;
     private final ClubRepository clubRepository;
     private final ReservationsClient reservationsClient;
+    private final EventProducer eventProducer;
 
     public EventService(EventRepository repository,
                         ClubRepository clubRepository,
-                        ReservationsClient reservationsClient) {
+                        ReservationsClient reservationsClient,
+                        EventProducer eventProducer) {
         this.repository = repository;
         this.clubRepository = clubRepository;
         this.reservationsClient = reservationsClient;
+        this.eventProducer = eventProducer;
     }
 
     // ----- READ (list) ----------------------------------------------------
@@ -77,7 +81,9 @@ public class EventService {
             Club club = clubRepository.findById(clubId).orElse(null);
             event.setClub(club);
         }
-        return repository.save(event);
+        Event saved = repository.save(event);
+        eventProducer.envoyerNotification("Nouvel événement créé : " + saved.getTitle() + " (id=" + saved.getId() + ")");
+        return saved;
     }
 
     // ----- UPDATE --------------------------------------------------------
