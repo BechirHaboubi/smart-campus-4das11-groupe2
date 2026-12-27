@@ -12,6 +12,7 @@ import tn.esprit.evenements.dto.EventResponse;
 import tn.esprit.evenements.dto.ResourceDto;
 import tn.esprit.evenements.entity.Club;
 import tn.esprit.evenements.entity.Event;
+import tn.esprit.evenements.entity.enums.EventStatus;
 import tn.esprit.evenements.exception.RemoteResourceNotFoundException;
 import tn.esprit.evenements.exception.RemoteResponseException;
 import tn.esprit.evenements.exception.RemoteServiceUnavailableException;
@@ -82,7 +83,9 @@ public class EventService {
             event.setClub(club);
         }
         Event saved = repository.save(event);
-        eventProducer.envoyerNotification("Nouvel événement créé : " + saved.getTitle() + " (id=" + saved.getId() + ")");
+        if (saved.getStatus() == EventStatus.PUBLISHED) {
+            eventProducer.publishEventPublished(saved);
+        }
         return saved;
     }
 
@@ -101,6 +104,7 @@ public class EventService {
             existing.setRoomId(updated.getRoomId());
             existing.setReservationId(updated.getReservationId());
             existing.setResourceId(updated.getResourceId());
+            EventStatus previousStatus = existing.getStatus();
             existing.setStatus(updated.getStatus());
             if (clubId != null) {
                 Club club = clubRepository.findById(clubId).orElse(null);
@@ -108,7 +112,13 @@ public class EventService {
             } else {
                 existing.setClub(null);
             }
-            return repository.save(existing);
+            Event saved = repository.save(existing);
+            if (previousStatus != EventStatus.CANCELLED && saved.getStatus() == EventStatus.CANCELLED) {
+                eventProducer.publishEventCancelled(saved.getId(), saved.getTitle(), saved.getOrganizerId());
+            } else if (previousStatus != EventStatus.PUBLISHED && saved.getStatus() == EventStatus.PUBLISHED) {
+                eventProducer.publishEventPublished(saved);
+            }
+            return saved;
         });
     }
 
@@ -140,6 +150,9 @@ public class EventService {
             throw new RemoteServiceUnavailableException(
                     "Aucune instance ms-reservations disponible", e);
         } catch (FeignException e) {
+            if (e.status() == 401 || e.status() == 403) {
+                throw e;
+            }
             if (e.status() == 404) {
                 throw new RemoteResourceNotFoundException(
                         "Ressource " + resourceId + " introuvable dans ms-reservations");
@@ -155,7 +168,10 @@ public class EventService {
 
     // ----- DELETE --------------------------------------------------------
     public void delete(Long id) {
+        Optional<Event> existing = repository.findById(id);
         repository.deleteById(id);
+        existing.ifPresent(ev ->
+                eventProducer.publishEventCancelled(ev.getId(), ev.getTitle(), ev.getOrganizerId()));
     }
 
     // ----- FALLBACK ------------------------------------------------------

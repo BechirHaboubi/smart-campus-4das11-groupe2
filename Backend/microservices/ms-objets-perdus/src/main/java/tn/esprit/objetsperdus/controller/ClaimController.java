@@ -4,6 +4,8 @@ package tn.esprit.objetsperdus.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import tn.esprit.objetsperdus.entity.Claim;
@@ -57,18 +59,24 @@ public class ClaimController {
     @PutMapping("/{id}/approve")
     public Claim approve(
             @PathVariable String id,
-            @Valid @RequestBody DecisionRequest request) {
-
-        return claimService.approve(id, request.decidedBy());
+            @Valid @RequestBody DecisionRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        String decidedBy = (jwt != null && jwt.getSubject() != null && !jwt.getSubject().isBlank())
+                ? jwt.getSubject()
+                : request.decidedBy();
+        return claimService.approve(id, decidedBy);
     }
 
     // Reject a claim
     @PutMapping("/{id}/reject")
     public Claim reject(
             @PathVariable String id,
-            @Valid @RequestBody DecisionRequest request) {
-
-        return claimService.reject(id, request.decidedBy());
+            @Valid @RequestBody DecisionRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        String decidedBy = (jwt != null && jwt.getSubject() != null && !jwt.getSubject().isBlank())
+                ? jwt.getSubject()
+                : request.decidedBy();
+        return claimService.reject(id, decidedBy);
     }
 
     // Delete a claim

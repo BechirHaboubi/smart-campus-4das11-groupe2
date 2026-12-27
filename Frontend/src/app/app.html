@@ -1,0 +1,179 @@
+@if (auth.authenticated()) {
+  <div class="workspace-shell">
+    @if (mobileMenuOpen()) {
+      <button
+        type="button"
+        class="sidebar-backdrop"
+        aria-label="Fermer le menu"
+        (click)="closeMobileMenu()"
+      ></button>
+    }
+
+    <aside class="sidebar" [class.open]="mobileMenuOpen()" aria-label="Menu principal">
+      <a class="sidebar-brand" routerLink="/" (click)="closeMobileMenu()">
+        <span class="brand-mark">SC</span>
+        <span class="brand-text">
+          <strong>Smart Campus</strong>
+          <small>Portail numérique</small>
+        </span>
+      </a>
+
+      <nav class="sidebar-nav" aria-label="Navigation des modules">
+        @for (link of navLinks; track link.path) {
+          <a
+            [routerLink]="link.path"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: !!link.exact }"
+            (click)="closeMobileMenu()"
+          >
+            <span class="nav-icon" aria-hidden="true">
+              @switch (link.icon) {
+                @case ('dashboard') {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                  </svg>
+                }
+                @case ('calendar') {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="4" width="18" height="17" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                  </svg>
+                }
+                @case ('sparkles') {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z" />
+                  </svg>
+                }
+                @case ('megaphone') {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 11v2a1 1 0 001 1h2l4 5v-6l8 3V6l-8 3H4a1 1 0 00-1 1z" />
+                    <path d="M21 9v6" />
+                  </svg>
+                }
+                @case ('search') {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.35-4.35" />
+                  </svg>
+                }
+                @case ('bell') {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 01-3.46 0" />
+                  </svg>
+                }
+              }
+            </span>
+            <span class="nav-label">{{ link.label }}</span>
+            @if (link.showBadge && notificationsService.unreadCount() > 0) {
+              <span class="nav-badge" aria-label="Notifications non lues">
+                {{ notificationsService.unreadCount() }}
+              </span>
+            }
+          </a>
+        }
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-meta">
+          <span>4DAS11-Groupe2</span>
+          <small>Campus Digital · Keycloak PKCE</small>
+        </div>
+        <button type="button" class="sidebar-logout" (click)="logout()">
+          Déconnexion
+        </button>
+      </div>
+    </aside>
+
+    <div class="workspace-main">
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            class="menu-toggle"
+            aria-label="Ouvrir le menu de navigation"
+            [attr.aria-expanded]="mobileMenuOpen()"
+            (click)="toggleMobileMenu()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <span class="topbar-brand-mobile">Smart Campus</span>
+          <span class="topbar-env">Campus Digital</span>
+        </div>
+
+        <div class="topbar-right">
+          <a routerLink="/notifications" class="notif-shortcut" aria-label="Accéder aux notifications">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 01-3.46 0" />
+            </svg>
+            @if (notificationsService.unreadCount() > 0) {
+              <span class="notif-dot">{{ notificationsService.unreadCount() }}</span>
+            }
+          </a>
+
+          @if (auth.user(); as user) {
+            <div class="user-chip">
+              <span class="avatar" aria-hidden="true">{{ userInitials() }}</span>
+              <div class="user-meta">
+                <span class="user-name">{{ user.username }}</span>
+                <div class="roles-row">
+                  @for (role of auth.businessRoles(); track role) {
+                    <span class="role-badge" [class]="'role-' + role.toLowerCase()">{{ role }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+          <button type="button" class="btn btn-sm btn-secondary topbar-logout" (click)="logout()">
+            Déconnexion
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace-content fade-in">
+        <router-outlet />
+      </main>
+
+      <footer class="workspace-footer">
+        <span>Smart Campus 4DAS11-Groupe2 — API Gateway : <code>http://localhost:8090</code></span>
+        <span>Authentification : <code>SmartCampusRealm</code></span>
+      </footer>
+    </div>
+  </div>
+} @else {
+  <div class="public-shell">
+    <header class="public-header">
+      <div class="public-header-inner">
+        <a class="public-brand" routerLink="/">
+          <span class="brand-mark">SC</span>
+          <span class="brand-text">
+            <strong>Smart Campus</strong>
+            <small>4DAS11-Groupe2</small>
+          </span>
+        </a>
+
+        <div class="public-actions">
+          <button type="button" class="btn btn-primary" (click)="login()">Se connecter</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="public-main">
+      <router-outlet />
+    </main>
+
+    <footer class="public-footer">
+      <div class="public-footer-inner">
+        <span>© Smart Campus 4DAS11-Groupe2 — Plateforme universitaire intégrée</span>
+        <span>Sécurisé par Keycloak OIDC (PKCE S256)</span>
+      </div>
+    </footer>
+  </div>
+}

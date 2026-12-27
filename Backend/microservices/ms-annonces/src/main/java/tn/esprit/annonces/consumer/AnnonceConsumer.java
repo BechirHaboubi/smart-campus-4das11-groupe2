@@ -7,7 +7,7 @@ import tn.esprit.annonces.config.RabbitMQConfig;
 @Service
 public class AnnonceConsumer {
 
-    @RabbitListener(queues = RabbitMQConfig.ANNONCE_QUEUE)
+    @RabbitListener(queues = RabbitMQConfig.ANNONCES_AUDIT_QUEUE)
     public void recevoirNotification(String message) {
         System.out.println("===========================");
         System.out.println("    NOUVELLE NOTIFICATION   ");

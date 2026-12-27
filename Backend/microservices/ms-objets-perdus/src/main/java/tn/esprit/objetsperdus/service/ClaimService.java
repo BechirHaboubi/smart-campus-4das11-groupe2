@@ -10,6 +10,7 @@ import tn.esprit.objetsperdus.entity.ClaimStatus;
 import tn.esprit.objetsperdus.entity.Item;
 import tn.esprit.objetsperdus.entity.ItemStatus;
 
+import tn.esprit.objetsperdus.producer.ObjetsEventProducer;
 import tn.esprit.objetsperdus.repository.ClaimRepository;
 import tn.esprit.objetsperdus.repository.ItemRepository;
 
@@ -21,13 +22,16 @@ public class ClaimService {
 
     private final ClaimRepository claimRepository;
     private final ItemRepository itemRepository;
+    private final ObjetsEventProducer eventProducer;
 
     public ClaimService(
             ClaimRepository claimRepository,
-            ItemRepository itemRepository) {
+            ItemRepository itemRepository,
+            ObjetsEventProducer eventProducer) {
 
         this.claimRepository = claimRepository;
         this.itemRepository = itemRepository;
+        this.eventProducer = eventProducer;
     }
 
     // 1. Create a new claim
@@ -136,7 +140,9 @@ public class ClaimService {
 
         itemRepository.save(item);
 
-        return claimRepository.save(claim);
+        Claim saved = claimRepository.save(claim);
+        eventProducer.publishClaimApproved(saved, item);
+        return saved;
     }
 
     // 7. Reject a claim

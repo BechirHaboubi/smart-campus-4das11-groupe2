@@ -8,6 +8,7 @@ import tn.esprit.reservations.entity.*;
 import tn.esprit.reservations.exception.BadRequestException;
 import tn.esprit.reservations.exception.ConflictException;
 import tn.esprit.reservations.exception.NotFoundException;
+import tn.esprit.reservations.producer.ReservationEventProducer;
 import tn.esprit.reservations.repository.ReservationRepository;
 import tn.esprit.reservations.repository.ResourceRepository;
 
@@ -23,10 +24,14 @@ public class ReservationService {
 
     private final ReservationRepository reservationRepo;
     private final ResourceRepository resourceRepo;
+    private final ReservationEventProducer eventProducer;
 
-    public ReservationService(ReservationRepository reservationRepo, ResourceRepository resourceRepo) {
+    public ReservationService(ReservationRepository reservationRepo,
+                              ResourceRepository resourceRepo,
+                              ReservationEventProducer eventProducer) {
         this.reservationRepo = reservationRepo;
         this.resourceRepo = resourceRepo;
+        this.eventProducer = eventProducer;
     }
 
     @Transactional
@@ -79,6 +84,7 @@ public class ReservationService {
             checkEquipmentAvailabilityExcluding(reservation, resource);
         }
         reservation.setStatus(ReservationStatus.APPROVED);
+        eventProducer.publishApproved(reservation);
         return ReservationResponse.from(reservation);
     }
 
@@ -89,6 +95,7 @@ public class ReservationService {
             throw new ConflictException("Seule une réservation PENDING peut être refusée");
         }
         reservation.setStatus(ReservationStatus.REJECTED);
+        eventProducer.publishRejected(reservation);
         return ReservationResponse.from(reservation);
     }
 

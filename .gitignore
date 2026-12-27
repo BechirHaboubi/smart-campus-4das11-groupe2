@@ -17,10 +17,16 @@ out/
 # Node / Angular
 node_modules/
 dist/
+.angular/
 
 # Secrets
 .env
 *.env
+*.dpapi*
+*.pem
+*.key
+*.p12
+*.jks
 
 # OS
 Thumbs.db
@@ -39,3 +45,4 @@ data/
 **/data/
 *.mv.db
 *.trace.db
+*.lock.db

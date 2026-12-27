@@ -7,6 +7,14 @@ services:
       - "8761:8761"
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8761/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    networks:
+      - smartcampus-net
 
   config-server:
     build: ./configserver
@@ -15,9 +23,20 @@ services:
     ports:
       - "8888:8888"
     depends_on:
-      - eureka-server
+      eureka-server:
+        condition: service_healthy
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_PROFILES_ACTIVE=${CONFIG_SERVER_PROFILE:-git}
+      - CONFIG_REPO_URI=${CONFIG_REPO_URI:-https://github.com/BechirHaboubi/smart-campus-config-repo.git}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8888/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - smartcampus-net
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -25,38 +44,71 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - smartcampus-net
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.3.1
     container_name: keycloak
     restart: always
-    command: start-dev --http-port=8080
+    command: start-dev --http-port=8080 --import-realm
     environment:
-      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
-      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
+      - KC_BOOTSTRAP_ADMIN_USERNAME=${KC_BOOTSTRAP_ADMIN_USERNAME}
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=${KC_BOOTSTRAP_ADMIN_PASSWORD}
       - KC_HOSTNAME_STRICT=false
+      - KC_HOSTNAME=http://localhost:8180
     ports:
-      - "8080:8080"
+      - "8180:8080"
     volumes:
       - ./data/keycloak:/opt/keycloak/data
+      - ./keycloak/smartcampus-realm.json:/opt/keycloak/data/import/SmartCampusRealm-realm.json:ro
+    networks:
+      - smartcampus-net
 
-  ms-annonces:
-    build: ./microservices/ms-annonces
-    image: smartcampus/ms-annonces:1.0
-    container_name: ms-annonces
-    ports:
-      - "8083:8083"
-    depends_on:
-      - eureka-server
-      - config-server
-      - rabbitmq
-      - keycloak
+  postgres:
+    image: postgres:17
+    container_name: postgres-reservations
     environment:
-      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
-      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
-      - SPRING_RABBITMQ_HOST=rabbitmq
-      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8080/realms/SmartCampusRealm
-      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+      - POSTGRES_DB=reservations_db
+      - POSTGRES_USER=${RESERVATIONS_DB_USER}
+      - POSTGRES_PASSWORD=${RESERVATIONS_DB_PASSWORD}
+    volumes:
+      - postgres_reservations_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smartcampus-net
+
+  postgres-notifications:
+    image: postgres:17
+    container_name: postgres-notifications
+    environment:
+      - POSTGRES_DB=${NOTIFICATIONS_DB_NAME:-notifications_db}
+      - POSTGRES_USER=${NOTIFICATIONS_DB_USER}
+      - POSTGRES_PASSWORD=${NOTIFICATIONS_DB_PASSWORD}
+    volumes:
+      - postgres_notifications_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smartcampus-net
 
   mysql:
     image: mysql:8.0
@@ -65,9 +117,64 @@ services:
       - "3306:3306"
     environment:
       - MYSQL_DATABASE=evenements_db
-      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-}
+      - MYSQL_ALLOW_EMPTY_PASSWORD=${MYSQL_ALLOW_EMPTY_PASSWORD:-no}
     volumes:
       - ./data/mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "--silent"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - smartcampus-net
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb-objets-perdus
+    volumes:
+      - mongo_objets_perdus_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smartcampus-net
+
+  ms-reservations:
+    build: ./microservices/ms-reservations
+    image: smartcampus/ms-reservations:1.0
+    container_name: ms-reservations
+    ports:
+      - "8081:8081"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CONFIG_IMPORT=configserver:http://config-server:8888
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/reservations_db
+      - SPRING_DATASOURCE_USERNAME=${RESERVATIONS_DB_USER}
+      - SPRING_DATASOURCE_PASSWORD=${RESERVATIONS_DB_PASSWORD}
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${RABBITMQ_USER}
+      - SPRING_RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8180/realms/SmartCampusRealm
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+    networks:
+      - smartcampus-net
 
   ms-evenements:
     build: ./microservices/ms-evenements
@@ -76,34 +183,180 @@ services:
     ports:
       - "8082:8082"
     depends_on:
-      - eureka-server
-      - config-server
-      - mysql
-      - rabbitmq
-      - keycloak
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
     environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CONFIG_IMPORT=configserver:http://config-server:8888
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
-      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/evenements_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
-      - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_DATASOURCE_USERNAME=${EVENTS_DB_USER}
+      - SPRING_DATASOURCE_PASSWORD=${EVENTS_DB_PASSWORD}
       - SPRING_RABBITMQ_HOST=rabbitmq
-      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8080/realms/SmartCampusRealm
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${RABBITMQ_USER}
+      - SPRING_RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8180/realms/SmartCampusRealm
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+    networks:
+      - smartcampus-net
+
+  ms-annonces:
+    build: ./microservices/ms-annonces
+    image: smartcampus/ms-annonces:1.0
+    container_name: ms-annonces
+    ports:
+      - "8083:8083"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    volumes:
+      - ./data/annonces:/data/annonces
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CONFIG_IMPORT=configserver:http://config-server:8888
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:/data/annonces/annonces;AUTO_SERVER=FALSE
+      - SPRING_DATASOURCE_USERNAME=${ANNONCES_DB_USER:-sa}
+      - SPRING_DATASOURCE_PASSWORD=${ANNONCES_DB_PASSWORD:-}
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${RABBITMQ_USER}
+      - SPRING_RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8180/realms/SmartCampusRealm
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+    networks:
+      - smartcampus-net
+
+  ms-objets-perdus:
+    build: ./microservices/ms-objets-perdus
+    image: smartcampus/ms-objets-perdus:1.0
+    container_name: ms-objets-perdus
+    ports:
+      - "8084:8084"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CONFIG_IMPORT=configserver:http://config-server:8888
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_MONGODB_URI=mongodb://mongodb:27017/objets_perdus_db
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${RABBITMQ_USER}
+      - SPRING_RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8180/realms/SmartCampusRealm
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+    networks:
+      - smartcampus-net
+
+  ms-notifications:
+    build: ./microservices/ms-notifications
+    image: smartcampus/ms-notifications:1.0
+    container_name: ms-notifications
+    ports:
+      - "8085:8085"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      postgres-notifications:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      - CONFIG_SERVER_URL=http://config-server:8888/ms-notifications/docker
+      - SERVER_PORT=8085
+      - APP_HOST=ms-notifications
+      - EUREKA_SERVER=http://eureka-server:8761/eureka/
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - NOTIFICATIONS_DB_HOST=postgres-notifications
+      - NOTIFICATIONS_DB_PORT=5432
+      - NOTIFICATIONS_DB_NAME=${NOTIFICATIONS_DB_NAME:-notifications_db}
+      - NOTIFICATIONS_DB_USER=${NOTIFICATIONS_DB_USER}
+      - NOTIFICATIONS_DB_PASSWORD=${NOTIFICATIONS_DB_PASSWORD}
+      - KEYCLOAK_ISSUER=http://localhost:8180/realms/SmartCampusRealm
+      - KEYCLOAK_JWKS_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8085/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - smartcampus-net
 
   api-gateway:
     build: ./api-gateway
     image: smartcampus/api-gateway:1.0
     container_name: api-gateway
+    command:
+      - "--spring.config.name=docker-override"
+      - "--spring.application.name=api-gateway"
+      - "--spring.config.import=configserver:http://config-server:8888"
     ports:
       - "8090:8090"
     depends_on:
-      - eureka-server
-      - config-server
-      - ms-annonces
-      - keycloak
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      ms-annonces:
+        condition: service_started
+      ms-evenements:
+        condition: service_started
+      ms-reservations:
+        condition: service_started
+      ms-objets-perdus:
+        condition: service_started
+      ms-notifications:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
     environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CONFIG_IMPORT=configserver:http://config-server:8888
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
-      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
-      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8080/realms/SmartCampusRealm
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8180/realms/SmartCampusRealm
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SmartCampusRealm/protocol/openid-connect/certs
+    networks:
+      - smartcampus-net
+
+networks:
+  smartcampus-net:
+    driver: bridge
+
+volumes:
+  rabbitmq_data:
+  postgres_reservations_data:
+  postgres_notifications_data:
+  mongo_objets_perdus_data:

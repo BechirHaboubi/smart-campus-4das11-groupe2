@@ -9,7 +9,7 @@ public class AnnonceEventConsumer {
 
     private String lastReceivedMessage;
 
-    @RabbitListener(queues = RabbitMQConfig.ANNONCE_QUEUE)
+    @RabbitListener(queues = RabbitMQConfig.EVENEMENTS_ANNONCES_QUEUE)
     public void recevoirAnnonce(String message) {
         this.lastReceivedMessage = message;
         System.out.println("===========================================");

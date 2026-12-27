@@ -1,8 +1,13 @@
 import os
 import requests
+import jwt
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from py_eureka_client.eureka_client import EurekaClient
+
+from consumer import NotificationConsumer
+from database import get_notification, init_db, list_notifications, mark_as_read, ping_db
 
 # ---------------------------------------------------------------------------
 # 1. Load config from Config Server FIRST
@@ -10,11 +15,15 @@ from py_eureka_client.eureka_client import EurekaClient
 
 def load_config():
     try:
-        response = requests.get("http://localhost:8888/ms-notifications/default")
+        config_server_url = os.getenv(
+            "CONFIG_SERVER_URL",
+            "http://localhost:8888/ms-notifications/default",
+        )
+        response = requests.get(config_server_url)
         response.raise_for_status()
         data = response.json()
         config = {}
-        for source in data.get("propertySources", []):
+        for source in reversed(data.get("propertySources", [])):
             config.update(source.get("source", {}))
         return config
     except Exception as e:
@@ -32,10 +41,47 @@ APP_VERSION = "1.0.0"
 APP_DESCRIPTION = "Notifications microservice for Smart Campus"
 APP_TEAM = "4DAS11-Groupe2"
 
-SERVER_PORT = int(config.get("app.port", os.getenv("SERVER_PORT", "8085")))
+SERVER_PORT = int(os.getenv("SERVER_PORT") or config.get("app.port", "8085"))
 APP_HOST = config.get("app.host", os.getenv("APP_HOST", "localhost"))
 EUREKA_SERVER = config.get("eureka.server", os.getenv("EUREKA_SERVER", "http://localhost:8761/eureka/"))
 INSTANCE_ID = f"ms-notifications:{SERVER_PORT}"
+
+KEYCLOAK_ISSUER = os.getenv(
+    "KEYCLOAK_ISSUER",
+    config.get("keycloak.issuer-uri", "http://localhost:8180/realms/SmartCampusRealm"),
+)
+KEYCLOAK_JWKS_URI = os.getenv(
+    "KEYCLOAK_JWKS_URI",
+    config.get(
+        "keycloak.jwk-set-uri",
+        "http://localhost:8180/realms/SmartCampusRealm/protocol/openid-connect/certs",
+    ),
+)
+
+_bearer_scheme = HTTPBearer(auto_error=False)
+_jwk_client = jwt.PyJWKClient(KEYCLOAK_JWKS_URI)
+
+
+def verify_jwt(credentials: HTTPAuthorizationCredentials = Depends(_bearer_scheme)):
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid Authorization header",
+        )
+    try:
+        signing_key = _jwk_client.get_signing_key_from_jwt(credentials.credentials)
+        return jwt.decode(
+            credentials.credentials,
+            signing_key.key,
+            algorithms=["RS256"],
+            issuer=KEYCLOAK_ISSUER,
+            options={"verify_aud": False},
+        )
+    except jwt.PyJWTError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid JWT token: {exc}",
+        )
 
 # ---------------------------------------------------------------------------
 # 3. Eureka client (now uses values from config server)
@@ -56,18 +102,30 @@ eureka_client = EurekaClient(
 
 
 
+notification_consumer = NotificationConsumer()
+
+
+def _extract_roles(claims: dict) -> list:
+    realm_access = claims.get("realm_access") or {}
+    roles = realm_access.get("roles")
+    return roles if isinstance(roles, list) else []
+
+
 # ---------------------------------------------------------------------------
 # Cycle de vie FastAPI
 # ---------------------------------------------------------------------------
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    init_db()
+    notification_consumer.start()
     # Enregistrement de cette instance dans Eureka.
     await eureka_client.start()
 
     try:
         yield
     finally:
+        notification_consumer.stop()
         # Désenregistrement propre lorsque Uvicorn est arrêté avec Ctrl+C.
         await eureka_client.stop()
 
@@ -104,6 +162,8 @@ async def health():
         "status": "UP",
         "service": "ms-notifications",
         "instancePort": str(SERVER_PORT),
+        "database": "UP" if ping_db() else "DOWN",
+        "rabbitmqConsumer": "UP" if notification_consumer.connected else "DOWN",
     }
 
 
@@ -123,10 +183,50 @@ async def info():
 
 
 @app.get("/api/notifications/ping")
-async def notifications_ping():
+async def notifications_ping(claims: dict = Depends(verify_jwt)):
     return {
         "service": "ms-notifications",
         "status": "UP",
         "instancePort": str(SERVER_PORT),
         "message": "Request routed successfully",
     }
+
+
+@app.get("/api/notifications")
+async def get_notifications(
+    all: bool = Query(default=False),
+    claims: dict = Depends(verify_jwt),
+):
+    roles = _extract_roles(claims)
+    include_all = all and ("ADMIN" in roles)
+    return list_notifications(user_id=claims.get("sub"), include_all=include_all)
+
+
+@app.get("/api/notifications/{notif_id}")
+async def get_notification_by_id(
+    notif_id: int,
+    claims: dict = Depends(verify_jwt),
+):
+    notif = get_notification(notif_id)
+    if not notif:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
+    roles = _extract_roles(claims)
+    recipient = notif.get("recipient_id")
+    if recipient is not None and recipient != claims.get("sub") and "ADMIN" not in roles:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    return notif
+
+
+@app.patch("/api/notifications/{notif_id}/read")
+async def mark_notification_read(
+    notif_id: int,
+    claims: dict = Depends(verify_jwt),
+):
+    notif = get_notification(notif_id)
+    if not notif:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
+    roles = _extract_roles(claims)
+    recipient = notif.get("recipient_id")
+    if recipient is not None and recipient != claims.get("sub") and "ADMIN" not in roles:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    return mark_as_read(notif_id)

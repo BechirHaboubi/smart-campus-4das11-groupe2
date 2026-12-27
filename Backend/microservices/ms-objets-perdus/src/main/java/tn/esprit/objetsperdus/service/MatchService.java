@@ -9,6 +9,7 @@ import tn.esprit.objetsperdus.entity.Item;
 import tn.esprit.objetsperdus.entity.ItemType;
 import tn.esprit.objetsperdus.entity.ItemStatus;
 import tn.esprit.objetsperdus.entity.Match;
+import tn.esprit.objetsperdus.producer.ObjetsEventProducer;
 import tn.esprit.objetsperdus.repository.ItemRepository;
 
 import java.util.ArrayList;
@@ -24,9 +25,11 @@ public class MatchService {
     private static final double MINIMUM_SCORE = 0.30;
 
     private final ItemRepository itemRepository;
+    private final ObjetsEventProducer eventProducer;
 
-    public MatchService(ItemRepository itemRepository) {
+    public MatchService(ItemRepository itemRepository, ObjetsEventProducer eventProducer) {
         this.itemRepository = itemRepository;
+        this.eventProducer = eventProducer;
     }
 
     // 1. Find possible matches for an item
@@ -83,6 +86,7 @@ public class MatchService {
 
                 candidate.setStatus(ItemStatus.MATCH_PROPOSED);
                 itemRepository.save(candidate);
+                eventProducer.publishMatchProposed(item, candidate.getId(), match.getScore());
             }
         }
 

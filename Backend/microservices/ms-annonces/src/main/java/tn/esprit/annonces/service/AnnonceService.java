@@ -68,9 +68,7 @@ public class AnnonceService {
         }
         annonce.setId(null);
         Annonce saved = repository.save(annonce);
-        annonceProducer.envoyerNotification(
-                "Nouvelle annonce #" + saved.getId() + " créée"
-        );
+        annonceProducer.publishContentCreated(saved);
         return saved;
     }
 
@@ -107,6 +105,9 @@ public class AnnonceService {
             throw new RemoteServiceUnavailableException(
                     "Aucune instance ms-evenements disponible", e);
         } catch (FeignException e) {
+            if (e.status() == 401 || e.status() == 403) {
+                throw e;
+            }
             if (e.status() == 404) {
                 throw new RemoteEventNotFoundException(
                         "Événement " + eventId + " introuvable dans ms-evenements");

@@ -1,0 +1,65 @@
+{
+  "realm": "SmartCampusRealm",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "STUDENT",
+        "description": "Etudiant Smart Campus"
+      },
+      {
+        "name": "STAFF",
+        "description": "Enseignant ou membre du personnel Smart Campus"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Administrateur Smart Campus"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "smart-campus-frontend",
+      "name": "Smart Campus Angular Frontend",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "smart-campus-test",
+      "name": "Smart Campus Dev Test Client",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8090/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8090"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ]
+}

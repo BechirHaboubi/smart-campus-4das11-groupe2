@@ -1,3 +1,7 @@
 fastapi==0.165.0
 uvicorn==0.55.0
 py-eureka-client==0.13.3
+requests
+PyJWT[crypto]
+pika
+psycopg[binary]
