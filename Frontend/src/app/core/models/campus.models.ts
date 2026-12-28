@@ -176,6 +176,7 @@ export interface ItemDto {
   roomId: number | null;
   eventDate: string | null;
   photoRef: string | null;
+  attributes?: Record<string, string> | null;
   reporterId: string;
   verificationQuestion: string;
   status?: ItemStatus;

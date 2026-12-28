@@ -10,24 +10,27 @@ import tn.esprit.objetsperdus.entity.ClaimStatus;
 import tn.esprit.objetsperdus.entity.Item;
 import tn.esprit.objetsperdus.entity.ItemStatus;
 
-import tn.esprit.objetsperdus.producer.ObjetsEventProducer;
+import tn.esprit.objetsperdus.producer.ItemEventProducer;
 import tn.esprit.objetsperdus.repository.ClaimRepository;
 import tn.esprit.objetsperdus.repository.ItemRepository;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+
+
 
 @Service
 public class ClaimService {
 
     private final ClaimRepository claimRepository;
     private final ItemRepository itemRepository;
-    private final ObjetsEventProducer eventProducer;
+    private final ItemEventProducer eventProducer;
 
     public ClaimService(
             ClaimRepository claimRepository,
             ItemRepository itemRepository,
-            ObjetsEventProducer eventProducer) {
+            ItemEventProducer eventProducer) {
 
         this.claimRepository = claimRepository;
         this.itemRepository = itemRepository;
@@ -43,6 +46,14 @@ public class ClaimService {
                         HttpStatus.NOT_FOUND,
                         "Item not found"
                 ));
+
+        // Only a FOUND object can be claimed (by its owner)
+        if (item.getType() != tn.esprit.objetsperdus.entity.ItemType.FOUND) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only a found item can be claimed"
+            );
+        }
 
         // Prevent users from claiming their own item
         if (item.getReporterId() != null &&
@@ -113,10 +124,79 @@ public class ClaimService {
         return claimRepository.findByClaimantId(claimantId);
     }
 
+    // ---- Visibility rules --------------------------------------------------
+    // A claim is visible to: its claimant, the person who declared the item, and ADMIN.
+
+    // All claims the user is allowed to see
+    public List<Claim> findVisible(String userId, boolean admin) {
+        if (admin) {
+            return claimRepository.findAll();
+        }
+        List<Claim> result = new ArrayList<>(claimRepository.findByClaimantId(userId));
+        for (Item mine : itemRepository.findByReporterId(userId)) {
+            for (Claim claim : claimRepository.findByItemId(mine.getId())) {
+                if (!userId.equals(claim.getClaimantId())) {
+                    result.add(claim);
+                }
+            }
+        }
+        return result;
+    }
+
+    public Claim findByIdVisible(String id, String userId, boolean admin) {
+        Claim claim = findById(id);
+        if (!admin && !userId.equals(claim.getClaimantId())) {
+            Item item = itemRepository.findById(claim.getItemId()).orElse(null);
+            if (item == null || !userId.equals(item.getReporterId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot see this claim");
+            }
+        }
+        return claim;
+    }
+
+    public List<Claim> findByItemIdVisible(String itemId, String userId, boolean admin) {
+        Item item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Item not found: " + itemId
+                ));
+        List<Claim> claims = claimRepository.findByItemId(itemId);
+        if (admin || userId.equals(item.getReporterId())) {
+            return claims;
+        }
+        return claims.stream().filter(c -> userId.equals(c.getClaimantId())).toList();
+    }
+
+    public List<Claim> findByClaimantIdVisible(String claimantId, String userId, boolean admin) {
+        if (!admin && !userId.equals(claimantId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only see your own claims");
+        }
+        return claimRepository.findByClaimantId(claimantId);
+    }
+
+    // ---- Decisions: the finder of the object or an ADMIN -------------------
+
+    private void requireDecider(Item item, String userId, boolean admin) {
+        if (!admin && !userId.equals(item.getReporterId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only the person who found the item or an administrator can decide on a claim"
+            );
+        }
+    }
+
     // 6. Approve a claim
-    public Claim approve(String id, String decidedBy) {
+    public Claim approve(String id, String userId, boolean admin) {
 
         Claim claim = findById(id);
+
+        Item item = itemRepository.findById(claim.getItemId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Item not found"
+                ));
+
+        requireDecider(item, userId, admin);
 
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ResponseStatusException(
@@ -125,14 +205,8 @@ public class ClaimService {
             );
         }
 
-        Item item = itemRepository.findById(claim.getItemId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Item not found"
-                ));
-
         claim.setStatus(ClaimStatus.APPROVED);
-        claim.setDecidedBy(decidedBy);
+        claim.setDecidedBy(userId);
         claim.setDecidedAt(LocalDateTime.now());
 
         // The item has been returned
@@ -141,14 +215,22 @@ public class ClaimService {
         itemRepository.save(item);
 
         Claim saved = claimRepository.save(claim);
-        eventProducer.publishClaimApproved(saved, item);
+        eventProducer.claimApproved(saved, item);
         return saved;
     }
 
     // 7. Reject a claim
-    public Claim reject(String id, String decidedBy) {
+    public Claim reject(String id, String userId, boolean admin) {
 
         Claim claim = findById(id);
+
+        Item item = itemRepository.findById(claim.getItemId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Item not found"
+                ));
+
+        requireDecider(item, userId, admin);
 
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ResponseStatusException(
@@ -158,14 +240,8 @@ public class ClaimService {
         }
 
         claim.setStatus(ClaimStatus.REJECTED);
-        claim.setDecidedBy(decidedBy);
+        claim.setDecidedBy(userId);
         claim.setDecidedAt(LocalDateTime.now());
-
-        Item item = itemRepository.findById(claim.getItemId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Item not found"
-                ));
 
         // If no other pending claim exists, reopen the item
         List<Claim> pendingClaims =
@@ -178,8 +254,9 @@ public class ClaimService {
             item.setStatus(ItemStatus.OPEN);
             itemRepository.save(item);
         }
-
-        return claimRepository.save(claim);
+        Claim saved = claimRepository.save(claim);
+        eventProducer.claimRejected(saved, item);
+        return saved;
     }
 
     // 8. Delete a claim

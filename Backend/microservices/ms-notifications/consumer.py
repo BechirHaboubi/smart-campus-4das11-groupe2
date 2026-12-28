@@ -22,6 +22,8 @@ ROUTING_KEYS = [
     "event.published",
     "item.match-proposed",
     "claim.approved",
+    "claim.rejected",
+    "item.returned",
     "content.created",
 ]
 
@@ -43,6 +45,12 @@ def _build_title_and_message(event_type: str, entity_id: str, payload: dict) -> 
     if event_type == "ClaimApproved":
         title = payload.get("itemTitle") or payload.get("itemId") or ""
         return "Réclamation approuvée", f"Votre réclamation #{entity_id} ({title}) a été approuvée."
+    if event_type == "ClaimRejected":
+        title = payload.get("itemTitle") or payload.get("itemId") or ""
+        return "Réclamation refusée", f"Votre réclamation #{entity_id} ({title}) a été refusée."
+    if event_type == "ItemReturned":
+        title = payload.get("itemTitle") or f"#{entity_id}"
+        return "Objet restitué", f"L'objet « {title} » a été restitué."
     if event_type == "ContentCreated":
         title = payload.get("title") or f"#{entity_id}"
         return "Nouvelle annonce", f"Une nouvelle annonce « {title} » a été publiée."

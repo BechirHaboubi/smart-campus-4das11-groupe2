@@ -9,11 +9,13 @@ import tn.esprit.objetsperdus.entity.Item;
 import tn.esprit.objetsperdus.entity.ItemType;
 import tn.esprit.objetsperdus.entity.ItemStatus;
 import tn.esprit.objetsperdus.entity.Match;
-import tn.esprit.objetsperdus.producer.ObjetsEventProducer;
+import tn.esprit.objetsperdus.producer.ItemEventProducer;
 import tn.esprit.objetsperdus.repository.ItemRepository;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.HashSet;
@@ -25,14 +27,31 @@ public class MatchService {
     private static final double MINIMUM_SCORE = 0.30;
 
     private final ItemRepository itemRepository;
-    private final ObjetsEventProducer eventProducer;
+    private final ItemEventProducer eventProducer;
 
-    public MatchService(ItemRepository itemRepository, ObjetsEventProducer eventProducer) {
+    public MatchService(ItemRepository itemRepository, ItemEventProducer eventProducer) {
         this.itemRepository = itemRepository;
         this.eventProducer = eventProducer;
     }
 
-    // 1. Find possible matches for an item
+    // Read-only: the matches already stored on the item.
+    // Only the person who declared the item and an ADMIN can see them.
+    public List<Match> getMatches(String itemId, String userId, boolean admin) {
+        Item item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Item not found: " + itemId
+                ));
+        if (!admin && !userId.equals(item.getReporterId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Matches are visible only to the person who declared the item and to administrators"
+            );
+        }
+        return item.getMatches() == null ? new ArrayList<>() : item.getMatches();
+    }
+
+    // 1. Find possible matches for an item (computes, saves and notifies)
     public List<Match> findMatches(String itemId) {
 
         Item item = itemRepository.findById(itemId)
@@ -41,18 +60,16 @@ public class MatchService {
                         "Item not found: " + itemId
                 ));
 
-        // Get items with the opposite type
         ItemType oppositeType = item.getType() == ItemType.LOST
                 ? ItemType.FOUND
                 : ItemType.LOST;
 
         List<Item> candidates =
-                itemRepository.findByTypeAndStatus(
-                        oppositeType,
-                        ItemStatus.OPEN
-                );
+                itemRepository.findByTypeAndStatus(oppositeType, ItemStatus.OPEN);
 
         List<Match> matches = new ArrayList<>();
+        List<Item> newMatches = new ArrayList<>();   // candidates matched for the first time
+        Map<String, Double> newScores = new HashMap<>();
 
         for (Item candidate : candidates) {
 
@@ -60,33 +77,27 @@ public class MatchService {
                 continue;
             }
 
-            // Compare the two items
             double score = calculateScore(item, candidate);
 
             if (score >= MINIMUM_SCORE) {
 
-                Match match = new Match(
-                        candidate.getId(),
-                        Math.round(score * 100.0) / 100.0
-                );
-
+                double rounded = Math.round(score * 100.0) / 100.0;
+                Match match = new Match(candidate.getId(), rounded);
                 matches.add(match);
 
-                // Save the match inside the original item
-                addMatch(item, match);
+                // Save the match inside the original item (true only if it is new)
+                boolean isNew = addMatch(item, match);
 
                 // Save the reverse match inside the candidate
-                addMatch(
-                        candidate,
-                        new Match(
-                                item.getId(),
-                                Math.round(score * 100.0) / 100.0
-                        )
-                );
+                addMatch(candidate, new Match(item.getId(), rounded));
 
                 candidate.setStatus(ItemStatus.MATCH_PROPOSED);
                 itemRepository.save(candidate);
-                eventProducer.publishMatchProposed(item, candidate.getId(), match.getScore());
+
+                if (isNew) {
+                    newMatches.add(candidate);
+                    newScores.put(candidate.getId(), rounded);
+                }
             }
         }
 
@@ -95,6 +106,13 @@ public class MatchService {
         }
 
         itemRepository.save(item);
+
+        // Publish only AFTER everything is saved, and only for new matches
+        for (Item candidate : newMatches) {
+            Item lost  = item.getType() == ItemType.LOST ? item : candidate;
+            Item found = (lost == item) ? candidate : item;
+            eventProducer.matchProposed(lost, found, newScores.get(candidate.getId()));
+        }
 
         return matches;
     }
@@ -191,8 +209,8 @@ public class MatchService {
                 .collect(Collectors.toSet());
     }
 
-    // 5. Add a match without creating duplicates
-    private void addMatch(Item item, Match newMatch) {
+    // 5. Add a match without creating duplicates (returns true if it was added)
+    private boolean addMatch(Item item, Match newMatch) {
 
         if (item.getMatches() == null) {
             item.setMatches(new ArrayList<>());
@@ -201,12 +219,93 @@ public class MatchService {
         boolean alreadyExists = item.getMatches()
                 .stream()
                 .anyMatch(match ->
-                        match.getOtherItemId()
-                                .equals(newMatch.getOtherItemId())
+                        match.getOtherItemId().equals(newMatch.getOtherItemId())
                 );
 
         if (!alreadyExists) {
             item.getMatches().add(newMatch);
         }
+
+        return !alreadyExists;
+    }
+
+    public Match createMatch(String lostItemId, String foundItemId) {
+
+        // 1. Check that the IDs are different
+        if (lostItemId.equals(foundItemId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "An item cannot be matched with itself"
+            );
+        }
+
+        // 2. Retrieve the LOST item
+        Item lost = itemRepository.findById(lostItemId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Lost item not found: " + lostItemId
+                ));
+
+        // 3. Retrieve the FOUND item
+        Item found = itemRepository.findById(foundItemId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Found item not found: " + foundItemId
+                ));
+
+        // 4. Check item types
+        if (lost.getType() != ItemType.LOST ||
+                found.getType() != ItemType.FOUND) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "You must provide one LOST item and one FOUND item"
+            );
+        }
+
+        // 5. Check that items can be matched
+        if ((lost.getStatus() != ItemStatus.OPEN &&
+                lost.getStatus() != ItemStatus.MATCH_PROPOSED) ||
+                (found.getStatus() != ItemStatus.OPEN &&
+                        found.getStatus() != ItemStatus.MATCH_PROPOSED)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "One or both items cannot be matched in their current status"
+            );
+        }
+
+        // 6. Check for an existing match
+        if (lost.getMatches() != null) {
+            for (Match existing : lost.getMatches()) {
+                if (foundItemId.equals(existing.getOtherItemId())) {
+                    return existing;
+                }
+            }
+        }
+
+        // 7. Calculate similarity score
+        double score = calculateScore(lost, found);
+        double roundedScore = Math.round(score * 100.0) / 100.0;
+
+        // 8. Create the match in both directions
+        Match lostMatch = new Match(foundItemId, roundedScore);
+        Match foundMatch = new Match(lostItemId, roundedScore);
+
+        addMatch(lost, lostMatch);
+        addMatch(found, foundMatch);
+
+        // 9. Update statuses
+        lost.setStatus(ItemStatus.MATCH_PROPOSED);
+        found.setStatus(ItemStatus.MATCH_PROPOSED);
+
+        // 10. Save both documents
+        itemRepository.save(lost);
+        itemRepository.save(found);
+
+        // 11. Send match event
+        eventProducer.matchProposed(lost, found, roundedScore);
+
+        return lostMatch;
     }
 }

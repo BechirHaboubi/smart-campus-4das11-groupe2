@@ -17,7 +17,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Configuration
 @EnableMethodSecurity
@@ -26,41 +25,25 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(csrf -> csrf.disable())
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/items/*/handover").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/items/*/handover").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/items/*").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/claims/*/approve", "/api/claims/*/reject").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/claims/*").hasRole("ADMIN")
-                .anyRequest().authenticated()
-            )
-            .oauth2ResourceServer(oauth2 -> oauth2
-                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // Only ADMIN registers returns and deletes. Approve/reject is checked in ClaimService:
+                        // the finder of the object OR an ADMIN.
+                        .requestMatchers(HttpMethod.POST, "/api/items/*/handover").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/items/*/handover").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/items/*").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/matches").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/claims/*").hasRole("ADMIN")
+                        .anyRequest().authenticated()
+                )
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(keycloakJwtAuthenticationConverter()))
+                );
         return http.build();
     }
 
-    @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
-            Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
-            if (realmAccess == null) {
-                return List.<GrantedAuthority>of();
-            }
-            Object roles = realmAccess.get("roles");
-            if (!(roles instanceof Collection<?> roleList)) {
-                return List.<GrantedAuthority>of();
-            }
-            return roleList.stream()
-                    .filter(String.class::isInstance)
-                    .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-                    .collect(Collectors.toList());
-        });
-        return converter;
-    }
-
+    /** Checks the signature (JWK) AND the issuer of every token. */
     @Bean
     public JwtDecoder jwtDecoder(
             @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri:http://localhost:8180/realms/SmartCampusRealm/protocol/openid-connect/certs}") String jwkSetUri,
@@ -68,5 +51,29 @@ public class SecurityConfig {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuerUri));
         return decoder;
+    }
+
+    /**
+     * Maps Keycloak realm roles (realm_access.roles) to Spring authorities (ROLE_<name>)
+     * so hasRole('ADMIN') and similar checks work out of the box.
+     */
+    private JwtAuthenticationConverter keycloakJwtAuthenticationConverter() {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+            if (realmAccess == null) {
+                return List.of();
+            }
+            Object rolesObj = realmAccess.get("roles");
+            if (!(rolesObj instanceof Collection<?> roles)) {
+                return List.of();
+            }
+            return roles.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                    .toList();
+        });
+        return converter;
     }
 }

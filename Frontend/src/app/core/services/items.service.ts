@@ -5,6 +5,15 @@ import { Observable } from 'rxjs';
 import { ClaimDto, HandoverDto, ItemDto, ItemStatus, ItemType, MatchDto } from '../models/campus.models';
 import { ApiService } from './api.service';
 
+export interface ItemFilters {
+  type?: ItemType | '';
+  status?: ItemStatus | '';
+  q?: string;
+  category?: string;
+  from?: string;
+  to?: string;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -12,13 +21,12 @@ export class ItemsService {
   private readonly api = inject(ApiService);
 
   // Objets
-  listItems(type?: ItemType | '', status?: ItemStatus | ''): Observable<ItemDto[]> {
+  listItems(filters: ItemFilters = {}): Observable<ItemDto[]> {
     let params = new HttpParams();
-    if (type) {
-      params = params.set('type', type);
-    }
-    if (status) {
-      params = params.set('status', status);
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) {
+        params = params.set(key, value);
+      }
     }
     return this.api.get<ItemDto[]>('/api/items', params);
   }

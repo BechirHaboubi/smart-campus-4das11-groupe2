@@ -2,14 +2,18 @@ package tn.esprit.objetsperdus.controller;
 
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.objetsperdus.entity.Handover;
 import tn.esprit.objetsperdus.entity.Item;
 import tn.esprit.objetsperdus.entity.ItemStatus;
 import tn.esprit.objetsperdus.entity.ItemType;
+import tn.esprit.objetsperdus.security.CurrentUser;
 import tn.esprit.objetsperdus.service.ItemService;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -36,16 +40,24 @@ public class ItemController {
         );
     }
 
+    // The reporter is the logged-in user (JWT), whatever the body says
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Item create(@Valid @RequestBody Item item) {
-        return service.create(item);
+    public Item create(@Valid @RequestBody Item item, Authentication auth) {
+        return service.create(item, CurrentUser.id(auth));
     }
 
+    // Search: type, status, keyword (q), category and event date range (from / to)
     @GetMapping
     public List<Item> getAll(@RequestParam(required = false) ItemType type,
-                             @RequestParam(required = false) ItemStatus status) {
-        return service.findAll(type, status);
+                             @RequestParam(required = false) ItemStatus status,
+                             @RequestParam(required = false) String q,
+                             @RequestParam(required = false) String category,
+                             @RequestParam(required = false)
+                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                             @RequestParam(required = false)
+                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.findAll(type, status, q, category, from, to);
     }
 
     @GetMapping("/{id}")
@@ -53,9 +65,10 @@ public class ItemController {
         return service.findById(id);
     }
 
+    // Only the reporter or an ADMIN can modify an item
     @PutMapping("/{id}")
-    public Item update(@PathVariable String id, @Valid @RequestBody Item item) {
-        return service.update(id, item);
+    public Item update(@PathVariable String id, @Valid @RequestBody Item item, Authentication auth) {
+        return service.update(id, item, CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
     @DeleteMapping("/{id}")
@@ -64,13 +77,15 @@ public class ItemController {
         service.delete(id);
     }
 
-    // Register handover
+    // Register handover (ADMIN, see SecurityConfig)
     @PostMapping("/{id}/handover")
     @ResponseStatus(HttpStatus.CREATED)
     public Item addHandover(
             @PathVariable String id,
-            @RequestBody Handover handover) {
+            @RequestBody Handover handover,
+            Authentication auth) {
 
+        handover.setHandedBy(CurrentUser.id(auth));
         return service.addHandover(id, handover);
     }
 

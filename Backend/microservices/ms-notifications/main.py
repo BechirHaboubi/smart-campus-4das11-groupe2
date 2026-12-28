@@ -41,7 +41,7 @@ APP_VERSION = "1.0.0"
 APP_DESCRIPTION = "Notifications microservice for Smart Campus"
 APP_TEAM = "4DAS11-Groupe2"
 
-SERVER_PORT = int(os.getenv("SERVER_PORT") or config.get("app.port", "8085"))
+SERVER_PORT = int(config.get("app.port", os.getenv("SERVER_PORT", "8085")))
 APP_HOST = config.get("app.host", os.getenv("APP_HOST", "localhost"))
 EUREKA_SERVER = config.get("eureka.server", os.getenv("EUREKA_SERVER", "http://localhost:8761/eureka/"))
 INSTANCE_ID = f"ms-notifications:{SERVER_PORT}"
@@ -101,6 +101,11 @@ eureka_client = EurekaClient(
 )
 
 
+
+import logging
+
+# Ensure application INFO logs (e.g. RabbitMQ consumer) appear under Uvicorn.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s: %(message)s")
 
 notification_consumer = NotificationConsumer()
 
@@ -183,7 +188,7 @@ async def info():
 
 
 @app.get("/api/notifications/ping")
-async def notifications_ping(claims: dict = Depends(verify_jwt)):
+async def notifications_ping():
     return {
         "service": "ms-notifications",
         "status": "UP",

@@ -2,13 +2,12 @@
 package tn.esprit.objetsperdus.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import tn.esprit.objetsperdus.entity.Claim;
+import tn.esprit.objetsperdus.security.CurrentUser;
 import tn.esprit.objetsperdus.service.ClaimService;
 
 import java.util.List;
@@ -23,70 +22,57 @@ public class ClaimController {
         this.claimService = claimService;
     }
 
-    // Create a claim
+    // Create a claim: the claimant is the logged-in user (JWT)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Claim create(@Valid @RequestBody Claim claim) {
+    public Claim create(@Valid @RequestBody Claim claim, Authentication auth) {
+        claim.setClaimantId(CurrentUser.id(auth));
         return claimService.create(claim);
     }
 
-    // Get all claims
+    // Claims I can see: mine, the ones on items I declared (ADMIN: all)
     @GetMapping
-    public List<Claim> getAll() {
-        return claimService.findAll();
+    public List<Claim> getAll(Authentication auth) {
+        return claimService.findVisible(CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
     // Get claim by ID
     @GetMapping("/{id}")
-    public Claim getById(@PathVariable String id) {
-        return claimService.findById(id);
+    public Claim getById(@PathVariable String id, Authentication auth) {
+        return claimService.findByIdVisible(id, CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
     // Get claims by item ID
     @GetMapping("/item/{itemId}")
-    public List<Claim> getByItemId(@PathVariable String itemId) {
-        return claimService.findByItemId(itemId);
+    public List<Claim> getByItemId(@PathVariable String itemId, Authentication auth) {
+        return claimService.findByItemIdVisible(itemId, CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
-    // Get claims submitted by a user
+    // Get claims submitted by a user (only yourself, or ADMIN)
     @GetMapping("/claimant/{claimantId}")
     public List<Claim> getByClaimantId(
-            @PathVariable String claimantId) {
-        return claimService.findByClaimantId(claimantId);
+            @PathVariable String claimantId,
+            Authentication auth) {
+        return claimService.findByClaimantIdVisible(claimantId, CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
-    // Approve a claim
+    // Approve a claim: the finder of the object or an ADMIN
     @PutMapping("/{id}/approve")
-    public Claim approve(
-            @PathVariable String id,
-            @Valid @RequestBody DecisionRequest request,
-            @AuthenticationPrincipal Jwt jwt) {
-        String decidedBy = (jwt != null && jwt.getSubject() != null && !jwt.getSubject().isBlank())
-                ? jwt.getSubject()
-                : request.decidedBy();
-        return claimService.approve(id, decidedBy);
+    public Claim approve(@PathVariable String id, Authentication auth) {
+        return claimService.approve(id, CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
-    // Reject a claim
+    // Reject a claim: the finder of the object or an ADMIN
     @PutMapping("/{id}/reject")
-    public Claim reject(
-            @PathVariable String id,
-            @Valid @RequestBody DecisionRequest request,
-            @AuthenticationPrincipal Jwt jwt) {
-        String decidedBy = (jwt != null && jwt.getSubject() != null && !jwt.getSubject().isBlank())
-                ? jwt.getSubject()
-                : request.decidedBy();
-        return claimService.reject(id, decidedBy);
+    public Claim reject(@PathVariable String id, Authentication auth) {
+        return claimService.reject(id, CurrentUser.id(auth), CurrentUser.isAdmin(auth));
     }
 
-    // Delete a claim
+    // Delete a claim (ADMIN, see SecurityConfig)
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
         claimService.delete(id);
     }
-
-    public record DecisionRequest(
-            @NotBlank String decidedBy
-    ) {}
 }
+

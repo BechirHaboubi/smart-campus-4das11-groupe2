@@ -17,7 +17,7 @@ public class Claim {
     @NotBlank
     private String itemId;
 
-    @NotBlank
+    // set by the server from the JWT, not required in the request body
     private String claimantId;
 
     @NotBlank

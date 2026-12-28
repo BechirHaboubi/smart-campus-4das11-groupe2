@@ -218,6 +218,13 @@ code {
   flex-wrap: wrap;
 }
 
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
 /* Tabs */
 .tabs {
   display: inline-flex;
