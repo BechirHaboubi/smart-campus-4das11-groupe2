@@ -1,5 +1,9 @@
 package tn.esprit.reservations.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +19,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/reservations")
+@Tag(name = "Reservations", description = "Gestion des réservations de salles et équipements")
 public class ReservationController {
 
     private final ReservationService service;
@@ -24,6 +29,15 @@ public class ReservationController {
     }
 
     @PostMapping
+    @Operation(summary = "Créer une réservation (STAFF/ADMIN)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Réservation créée"),
+            @ApiResponse(responseCode = "400", description = "Requête invalide (dates, ressource inactive, quantité, capacité ou sourceType)"),
+            @ApiResponse(responseCode = "401", description = "JWT manquant ou invalide"),
+            @ApiResponse(responseCode = "403", description = "Rôle STAFF ou ADMIN requis"),
+            @ApiResponse(responseCode = "404", description = "Ressource introuvable"),
+            @ApiResponse(responseCode = "409", description = "Créneau déjà réservé ou quantité indisponible")
+    })
     public ResponseEntity<ReservationResponse> create(
             @Valid @RequestBody ReservationRequest req,
             @AuthenticationPrincipal Jwt jwt) {
@@ -38,27 +52,62 @@ public class ReservationController {
     }
 
     @GetMapping
+    @Operation(summary = "Lister les réservations")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Liste des réservations"),
+            @ApiResponse(responseCode = "401", description = "JWT manquant ou invalide")
+    })
     public List<ReservationResponse> list() {
         return service.findAll();
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Consulter une réservation par ID")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Réservation trouvée"),
+            @ApiResponse(responseCode = "401", description = "JWT manquant ou invalide"),
+            @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    })
     public ReservationResponse get(@PathVariable Long id) {
         return service.findById(id);
     }
 
     @PostMapping("/{id}/approve")
+    @Operation(summary = "Approuver une réservation (ADMIN)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Réservation approuvée"),
+            @ApiResponse(responseCode = "401", description = "JWT manquant ou invalide"),
+            @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis"),
+            @ApiResponse(responseCode = "404", description = "Réservation introuvable"),
+            @ApiResponse(responseCode = "409", description = "Statut non PENDING ou conflit de disponibilité")
+    })
     public ReservationResponse approve(@PathVariable Long id) {
         return service.approve(id);
     }
 
     @PostMapping("/{id}/reject")
+    @Operation(summary = "Rejeter une réservation (ADMIN)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Réservation rejetée"),
+            @ApiResponse(responseCode = "401", description = "JWT manquant ou invalide"),
+            @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis"),
+            @ApiResponse(responseCode = "404", description = "Réservation introuvable"),
+            @ApiResponse(responseCode = "409", description = "Seule une réservation PENDING peut être refusée")
+    })
     public ReservationResponse reject(@PathVariable Long id) {
         return service.reject(id);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Annuler une réservation (STAFF/ADMIN)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Réservation annulée"),
+            @ApiResponse(responseCode = "401", description = "JWT manquant ou invalide"),
+            @ApiResponse(responseCode = "403", description = "Rôle STAFF ou ADMIN requis"),
+            @ApiResponse(responseCode = "404", description = "Réservation introuvable"),
+            @ApiResponse(responseCode = "409", description = "Réservation déjà rejetée ou annulée")
+    })
     public void cancel(@PathVariable Long id) {
         service.cancel(id);
     }

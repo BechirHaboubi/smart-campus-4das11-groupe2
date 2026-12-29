@@ -1,9 +1,11 @@
 import os
+from typing import List, Optional
 import requests
 import jwt
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 from py_eureka_client.eureka_client import EurekaClient
 
 from consumer import NotificationConsumer
@@ -187,8 +189,13 @@ async def info():
     }
 
 
-@app.get("/api/notifications/ping")
-async def notifications_ping():
+@app.get(
+    "/api/notifications/ping",
+    responses={
+        401: {"description": "JWT manquant ou invalide"},
+    },
+)
+async def notifications_ping(claims: dict = Depends(verify_jwt)):
     return {
         "service": "ms-notifications",
         "status": "UP",
@@ -197,7 +204,29 @@ async def notifications_ping():
     }
 
 
-@app.get("/api/notifications")
+class NotificationOut(BaseModel):
+    id: int
+    message_id: Optional[str] = None
+    event_type: str
+    entity_id: Optional[str] = None
+    recipient_id: Optional[str] = None
+    title: str
+    message: str
+    is_read: bool
+    created_at: str
+
+
+class NotificationDetailOut(NotificationOut):
+    payload_json: Optional[str] = None
+
+
+@app.get(
+    "/api/notifications",
+    response_model=List[NotificationOut],
+    responses={
+        401: {"description": "JWT manquant ou invalide"},
+    },
+)
 async def get_notifications(
     all: bool = Query(default=False),
     claims: dict = Depends(verify_jwt),
@@ -207,7 +236,15 @@ async def get_notifications(
     return list_notifications(user_id=claims.get("sub"), include_all=include_all)
 
 
-@app.get("/api/notifications/{notif_id}")
+@app.get(
+    "/api/notifications/{notif_id}",
+    response_model=NotificationDetailOut,
+    responses={
+        401: {"description": "JWT manquant ou invalide"},
+        403: {"description": "Accès refusé (notification d'un autre utilisateur)"},
+        404: {"description": "Notification introuvable"},
+    },
+)
 async def get_notification_by_id(
     notif_id: int,
     claims: dict = Depends(verify_jwt),
@@ -222,7 +259,15 @@ async def get_notification_by_id(
     return notif
 
 
-@app.patch("/api/notifications/{notif_id}/read")
+@app.patch(
+    "/api/notifications/{notif_id}/read",
+    response_model=NotificationOut,
+    responses={
+        401: {"description": "JWT manquant ou invalide"},
+        403: {"description": "Accès refusé (notification d'un autre utilisateur)"},
+        404: {"description": "Notification introuvable"},
+    },
+)
 async def mark_notification_read(
     notif_id: int,
     claims: dict = Depends(verify_jwt),

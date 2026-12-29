@@ -11,13 +11,4 @@ public record ResourceRequest(
         @NotNull ResourceType type,
         @Positive Integer capacity,
         @Positive Integer totalQuantity) {
-
-    public ResourceRequest {
-        if (type == ResourceType.ROOM && capacity == null) {
-            throw new IllegalArgumentException("Capacity is required for ROOM type.");
-        }
-        if (type == ResourceType.EQUIPMENT && totalQuantity == null) {
-            throw new IllegalArgumentException("Total quantity is required for EQUIPMENT type.");
-        }
-    }
 }
